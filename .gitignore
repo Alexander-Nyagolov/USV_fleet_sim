@@ -1,0 +1,9 @@
+generated/
+__pycache__/
+*.pyc
+*.tlog
+*.tlog.raw
+logs/
+eeprom.bin
+mav.parm
+plugins/build/

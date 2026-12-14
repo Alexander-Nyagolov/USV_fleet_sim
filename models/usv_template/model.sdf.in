@@ -1,0 +1,213 @@
+<?xml version="1.0"?>
+<!--
+  PLACEHOLDER USV – twin-hull catamaran, ~1.2 m, 15 kg, skid-steer with two
+  thrusters (port = ArduPilot SERVO1 / ThrottleLeft, starboard = SERVO3 /
+  ThrottleRight).
+
+  This is a template: tools/generate_fleet.py renders one copy per vehicle into
+  generated/models/<name>/ and substitutes these @-delimited placeholders:
+    NAME      unique model name (also the Gazebo topic namespace)
+    FDM_PORT  UDP port the ArduPilotPlugin listens on (9002 + 10 * instance)
+    ASSETS    this folder's name, for meshes:  model://(ASSETS)/meshes/hull.dae
+
+  When swapping in your own vessel keep these contracts:
+    * an IMU sensor named "imu_sensor" on the base link (ArduPilotPlugin needs it)
+    * model frame = x forward, y left, z up (else fix modelXYZToAirplaneXForwardZDown)
+    * thruster joints + gz Thruster systems on cmd_thrust topics
+    * <control channel="N"> where N = SERVO(N+1) in ArduPilot
+    * buoyancy comes from <collision> volumes (graded buoyancy: boxes/spheres)
+-->
+<sdf version="1.9">
+  <model name="@NAME@">
+
+    <!-- ===================== Hull ===================== -->
+    <link name="base_link">
+      <inertial>
+        <!-- CoM slightly below the waterline for roll stability -->
+        <pose>0 0 -0.05 0 0 0</pose>
+        <mass>15.0</mass>
+        <inertia>
+          <ixx>1.36</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>1.91</iyy><iyz>0</iyz>
+          <izz>3.05</izz>
+        </inertia>
+      </inertial>
+
+      <!-- Collision volumes = displaced volume for the Buoyancy system.
+           2 x (1.2 x 0.2 x 0.2) m = 0.096 m^3  ->  ~3 cm draft at 15 kg -->
+      <collision name="hull_port_collision">
+        <pose>0 0.4 0 0 0 0</pose>
+        <geometry><box><size>1.2 0.2 0.2</size></box></geometry>
+      </collision>
+      <collision name="hull_stbd_collision">
+        <pose>0 -0.4 0 0 0 0</pose>
+        <geometry><box><size>1.2 0.2 0.2</size></box></geometry>
+      </collision>
+
+      <visual name="hull_port_visual">
+        <pose>0 0.4 0 0 0 0</pose>
+        <geometry><box><size>1.2 0.2 0.2</size></box></geometry>
+        <material><ambient>0.9 0.9 0.9 1</ambient><diffuse>0.9 0.9 0.9 1</diffuse></material>
+      </visual>
+      <visual name="hull_stbd_visual">
+        <pose>0 -0.4 0 0 0 0</pose>
+        <geometry><box><size>1.2 0.2 0.2</size></box></geometry>
+        <material><ambient>0.9 0.9 0.9 1</ambient><diffuse>0.9 0.9 0.9 1</diffuse></material>
+      </visual>
+      <visual name="deck_visual">
+        <pose>0 0 0.125 0 0 0</pose>
+        <geometry><box><size>0.8 1.0 0.05</size></box></geometry>
+        <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.2 0.2 0.2 1</diffuse></material>
+      </visual>
+      <!-- bow marker so heading is obvious in the GUI -->
+      <visual name="bow_marker_visual">
+        <pose>0.35 0 0.17 0 0 0</pose>
+        <geometry><box><size>0.1 0.3 0.04</size></box></geometry>
+        <material><ambient>1 0.4 0 1</ambient><diffuse>1 0.4 0 1</diffuse></material>
+      </visual>
+      <visual name="mast_visual">
+        <pose>-0.1 0 0.35 0 0 0</pose>
+        <geometry><cylinder><radius>0.02</radius><length>0.4</length></cylinder></geometry>
+        <material><ambient>0.3 0.3 0.3 1</ambient><diffuse>0.3 0.3 0.3 1</diffuse></material>
+      </visual>
+
+      <sensor name="imu_sensor" type="imu">
+        <!-- ArduPilotPlugin expects the IMU in a Z-down frame (as in the ardupilot_gazebo models) -->
+        <pose degrees="true">0 0 0 180 0 0</pose>
+        <always_on>1</always_on>
+        <update_rate>1000</update_rate>
+      </sensor>
+    </link>
+
+    <!-- ===================== Thrusters ===================== -->
+    <link name="thruster_port">
+      <pose>-0.55 0.4 -0.12 0 0 0</pose>
+      <inertial>
+        <mass>0.2</mass>
+        <inertia>
+          <ixx>0.001</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.001</iyy><iyz>0</iyz>
+          <izz>0.001</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <pose>0 0 0 0 1.5708 0</pose>
+        <geometry><cylinder><radius>0.05</radius><length>0.08</length></cylinder></geometry>
+        <material><ambient>0.1 0.1 0.8 1</ambient><diffuse>0.1 0.1 0.8 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="thruster_port_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>thruster_port</child>
+      <axis>
+        <xyz>1 0 0</xyz>
+        <limit><lower>-1e12</lower><upper>1e12</upper></limit>
+      </axis>
+    </joint>
+
+    <link name="thruster_stbd">
+      <pose>-0.55 -0.4 -0.12 0 0 0</pose>
+      <inertial>
+        <mass>0.2</mass>
+        <inertia>
+          <ixx>0.001</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.001</iyy><iyz>0</iyz>
+          <izz>0.001</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <pose>0 0 0 0 1.5708 0</pose>
+        <geometry><cylinder><radius>0.05</radius><length>0.08</length></cylinder></geometry>
+        <material><ambient>0.1 0.8 0.1 1</ambient><diffuse>0.1 0.8 0.1 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="thruster_stbd_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>thruster_stbd</child>
+      <axis>
+        <xyz>1 0 0</xyz>
+        <limit><lower>-1e12</lower><upper>1e12</upper></limit>
+      </axis>
+    </joint>
+
+    <!-- Thrust command in Newtons on /model/@NAME@/joint/<joint>/cmd_thrust -->
+    <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
+      <joint_name>thruster_port_joint</joint_name>
+      <thrust_coefficient>0.004</thrust_coefficient>
+      <fluid_density>1000</fluid_density>
+      <propeller_diameter>0.1</propeller_diameter>
+      <max_thrust_cmd>60</max_thrust_cmd>
+      <min_thrust_cmd>-60</min_thrust_cmd>
+    </plugin>
+    <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
+      <joint_name>thruster_stbd_joint</joint_name>
+      <thrust_coefficient>0.004</thrust_coefficient>
+      <fluid_density>1000</fluid_density>
+      <propeller_diameter>0.1</propeller_diameter>
+      <max_thrust_cmd>60</max_thrust_cmd>
+      <min_thrust_cmd>-60</min_thrust_cmd>
+    </plugin>
+
+    <!-- ===================== Hydrodynamic damping =====================
+         Negative = damping (Fossen notation). Rough placeholder values:
+         ~100 N total thrust -> ~2 m/s top speed. Replace with values from
+         your hull (tow tests / CFD / system ID). -->
+    <plugin filename="gz-sim-hydrodynamics-system" name="gz::sim::systems::Hydrodynamics">
+      <link_name>base_link</link_name>
+      <water_density>1000</water_density>
+      <!-- surge -->
+      <xU>-10</xU>
+      <xUabsU>-20</xUabsU>
+      <!-- sway -->
+      <yV>-50</yV>
+      <yVabsV>-100</yVabsV>
+      <!-- heave -->
+      <zW>-150</zW>
+      <zWabsW>-100</zWabsW>
+      <!-- roll -->
+      <kP>-10</kP>
+      <kPabsP>-10</kPabsP>
+      <!-- pitch -->
+      <mQ>-10</mQ>
+      <mQabsQ>-10</mQabsQ>
+      <!-- yaw -->
+      <nR>-5</nR>
+      <nRabsR>-10</nRabsR>
+    </plugin>
+
+    <!-- ===================== ArduPilot SITL bridge ===================== -->
+    <plugin name="ArduPilotPlugin" filename="ArduPilotPlugin">
+      <fdm_addr>127.0.0.1</fdm_addr>
+      <fdm_port_in>@FDM_PORT@</fdm_port_in>
+      <connectionTimeoutMaxCount>5</connectionTimeoutMaxCount>
+      <lock_step>1</lock_step>
+      <have_32_channels>0</have_32_channels>
+      <!-- model FLU -> body FRD ; world ENU -> NED -->
+      <modelXYZToAirplaneXForwardZDown degrees="true">0 0 0 180 0 0</modelXYZToAirplaneXForwardZDown>
+      <gazeboXYZToNED degrees="true">0 0 0 180 0 90</gazeboXYZToNED>
+      <imuName>base_link::imu_sensor</imuName>
+
+      <!-- SERVO1 (ThrottleLeft): PWM 1100..1900 -> -50..+50 N -->
+      <control channel="0">
+        <jointName>thruster_port_joint</jointName>
+        <servo_min>1100</servo_min>
+        <servo_max>1900</servo_max>
+        <type>COMMAND</type>
+        <cmd_topic>/model/@NAME@/joint/thruster_port_joint/cmd_thrust</cmd_topic>
+        <offset>-0.5</offset>
+        <multiplier>100</multiplier>
+      </control>
+      <!-- SERVO3 (ThrottleRight) -->
+      <control channel="2">
+        <jointName>thruster_stbd_joint</jointName>
+        <servo_min>1100</servo_min>
+        <servo_max>1900</servo_max>
+        <type>COMMAND</type>
+        <cmd_topic>/model/@NAME@/joint/thruster_stbd_joint/cmd_thrust</cmd_topic>
+        <offset>-0.5</offset>
+        <multiplier>100</multiplier>
+      </control>
+    </plugin>
+
+  </model>
+</sdf>

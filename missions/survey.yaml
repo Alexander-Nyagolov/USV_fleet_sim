@@ -1,0 +1,15 @@
+# Lawnmower survey of a 150 m x 100 m box, 25 m line spacing, run once.
+# The boat holds position at the last waypoint when done.
+speed: 6.0
+loop: false
+points:
+  - [0, 40]
+  - [150, 40]
+  - [150, 65]
+  - [0, 65]
+  - [0, 90]
+  - [150, 90]
+  - [150, 115]
+  - [0, 115]
+  - [0, 140]
+  - [150, 140]

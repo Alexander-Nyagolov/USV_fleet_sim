@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<model>
+  <name>@NAME@</name>
+  <version>0.1</version>
+  <sdf version="1.9">model.sdf</sdf>
+  <author><name>Nous Autonoma</name></author>
+  <description>USV instance @NAME@ generated from template @ASSETS@ (SITL JSON port @FDM_PORT@).</description>
+</model>

@@ -1,0 +1,94 @@
+<?xml version="1.0"?>
+<!--
+  Flat-water world for multi-USV SITL. Rendered by tools/generate_fleet.py,
+  which replaces the @-delimited placeholders:
+    WORLD_NAME, LAT, LON, ALT   origin (= SITL home; the generator keeps them in sync)
+    BUOYS                       reference buoy visuals
+    VEHICLES                    one include per vehicle
+  World frame is ENU: +x = East, +y = North. Water surface at z = 0.
+-->
+<sdf version="1.9">
+  <world name="@WORLD_NAME@">
+
+    <!-- ArduPilot lock-step needs 1 ms steps at real-time -->
+    <physics name="1ms" type="ignore">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <!-- Add when you put cameras/lidars on the vessel:
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    -->
+
+    <!-- Water below z=0 (1000 kg/m^3), air above -->
+    <plugin filename="gz-sim-buoyancy-system" name="gz::sim::systems::Buoyancy">
+      <graded_buoyancy>
+        <default_density>1000</default_density>
+        <density_change>
+          <above_depth>0</above_depth>
+          <density>1</density>
+        </density_change>
+      </graded_buoyancy>
+    </plugin>
+
+    <gravity>0 0 -9.81</gravity>
+
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>@LAT@</latitude_deg>
+      <longitude_deg>@LON@</longitude_deg>
+      <elevation>@ALT@</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
+
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.7 0.8 0.95 1</background>
+      <sky></sky>
+      <grid>false</grid>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 50 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+      <direction>-0.4 0.2 -0.9</direction>
+    </light>
+
+    <!-- Water surface (visual only - buoyancy is handled by the plugin above) -->
+    <model name="water_surface">
+      <static>true</static>
+      <link name="link">
+        <visual name="water">
+          <geometry><plane><normal>0 0 1</normal><size>2000 2000</size></plane></geometry>
+          <material>
+            <ambient>0.0 0.25 0.45 1</ambient>
+            <diffuse>0.0 0.3 0.55 0.85</diffuse>
+            <specular>0.6 0.6 0.6 1</specular>
+          </material>
+          <transparency>0.15</transparency>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Reference buoys every 25 m so motion is visible (visual only) -->
+    <model name="reference_buoys">
+      <static>true</static>
+      <link name="link">
+@BUOYS@
+      </link>
+    </model>
+
+    <!-- ===================== Vehicles ===================== -->
+@VEHICLES@
+
+  </world>
+</sdf>

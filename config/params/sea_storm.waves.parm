@@ -1,0 +1,25 @@
+# Sea Storm overrides for the waves model (model.waves.sdf.in: hull-mesh
+# hydrodynamics, power-limited thrust, outboard leg lift). Loaded after
+# sea_storm.parm whenever sea.mode is waves (SEA=waves). Tuned in SITL at
+# wind 7.5 m/s (Hs ~1.2 m) on the 120 x 120 m patrol in missions/patrol.yaml:
+# 5 m/s, legs within ~1 m of the line, ~10 m overshoot at 90 deg corners.
+# Stored parameters win over .parm files: after editing, launch once with
+#   SITL_WIPE=1 SEA=waves bash scripts/launch_fleet.sh
+
+# Steering: Rover scales steering by MOT_SPD_SCA_BASE / speed above that speed.
+# The 1 m/s default left only ~20 % helm at 5 m/s cruise and corners went
+# 40-50 m wide. 5 m/s: full helm up to cruise, ~38 % at 13 m/s top speed.
+MOT_SPD_SCA_BASE 5.0
+
+# Turn-rate controller: at 5 m/s, half helm gives ~7 deg/s in this model.
+ATC_STR_RAT_FF   3.0
+ATC_STR_RAT_P    1.0
+ATC_STR_RAT_I    0.5
+ATC_STR_RAT_MAX  20      # deg/s
+
+# Path planner: corner (lateral) acceleration is min(WP_ACCEL, ATC_ACCEL_MAX,
+# ATC_DECEL_MAX). 1 m/s^2 meant a 25 m corner radius at 5 m/s; 2.5 gives 10 m.
+ATC_ACCEL_MAX    2.5
+ATC_DECEL_MAX    2.5
+WP_ACCEL         2.5
+TURN_RADIUS      15

@@ -1,0 +1,66 @@
+# -----------------------------------------------------------------------------
+# Fleet definition. Edit, then `bash scripts/launch_fleet.sh` regenerates
+# everything under generated/ (models, world, SITL/port map).
+#
+# Vehicle i (0-based, list order) gets:
+#   SITL instance   -I i
+#   MAVLink sysid   i + 1
+#   Gazebo JSON     UDP 9002 + 10*i
+#   SITL TCP        5760 + 10*i  (MAVProxy uses it)
+#   API UDP         14560 + 10*i (control/fleet_cli.py)
+#   Teleop UDP      14561 + 10*i (control/teleop.py)
+#   GCS             all vehicles -> udp:<GCS_HOST>:<gcs.port> (QGC / Mission Planner)
+# -----------------------------------------------------------------------------
+
+world:
+  name: usv_water
+  template: worlds/usv_water.sdf.in
+  # Geographic origin of the Gazebo world (ENU 0,0,0) = SITL home location.
+  # Set this to your test site. Default: Lake Burley Griffin, Canberra (AU).
+  origin:
+    lat: -35.2965
+    lon: 149.1195
+    alt: 0.0
+
+# Default vessel for every vehicle (each can override these three keys):
+#   model_template  folder under models/
+#   sitl_frame      sim_vehicle.py Rover frame: motorboat (steering + throttle)
+#                   or motorboat-skid (two thrusters)
+#   params          ArduPilot .parm files (project-relative), applied on top of
+#                   the frame defaults
+model_template: sea_storm          # 5.2 m hull, single steerable outboard
+sitl_frame: motorboat
+params:
+  - config/params/sea_storm.parm
+# Small generic twin-thruster catamaran:
+#   model_template: usv_template / sitl_frame: motorboat-skid / params: [config/params/usv.parm]
+
+# Sea state. flat = Gazebo buoyancy on a flat plane (no extra install).
+# waves = gz-waves wave field + hull-mesh hydrodynamics (setup/install_waves.sh),
+# using each vessel's model.waves.sdf.in. Override per run, e.g.
+#   SEA=waves SEA_WIND_SPEED=8 bash scripts/launch_fleet.sh
+# Fully developed wind sea: Hs ~ 0.21 * wind_speed^2 / 9.81
+#   wind 3 m/s -> Hs 0.2 m (calm)    5 m/s -> 0.5 m (sea state 2-3)
+#   7.5 m/s -> 1.2 m (sea state 3-4)   10 m/s -> 2.1 m (sea state 5)
+sea:
+  mode: flat
+  algorithm: fft        # fft | trochoid | sinusoid
+  wind_speed: 5.0       # m/s
+  wind_angle_deg: 135   # direction the waves travel, deg CCW from East
+  steepness: 2.0        # fft crest sharpness
+
+gcs:
+  port: 14550
+
+vehicles:
+  # pose: [x_east_m, y_north_m, yaw_deg]  (yaw 0 = facing East, 90 = North)
+  - name: usv_0
+    pose: [0, 0, 90]
+  - name: usv_1
+    pose: [10, 0, 90]
+  - name: usv_2
+    pose: [20, 0, 90]
+    # Per-vehicle override example (mixed fleet):
+    # model_template: usv_template
+    # sitl_frame: motorboat-skid
+    # params: [config/params/usv.parm]

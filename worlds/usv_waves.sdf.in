@@ -1,0 +1,77 @@
+<?xml version="1.0"?>
+<!--
+  Wave world for multi-USV SITL (gz-waves / asv_wave_sim). Rendered by
+  tools/generate_fleet.py when fleet.yaml has sea.mode: waves (or SEA=waves),
+  which replaces the @-delimited placeholders:
+    WORLD_NAME, LAT, LON, ALT   origin (= SITL home; the generator keeps them in sync)
+    BUOYS                       reference buoy visuals
+    VEHICLES                    one include per vehicle
+  World frame is ENU: +x = East, +y = North. Mean water level at z = 0.
+  Buoyancy and wave forces come from each vessel's gz-waves Hydrodynamics
+  plugin acting on its hull collision mesh, so there is no Buoyancy system
+  and no flat water plane here. The sea surface is generated/models/sea.
+-->
+<sdf version="1.9">
+  <world name="@WORLD_NAME@">
+
+    <!-- ArduPilot lock-step needs 1 ms steps at real-time -->
+    <physics name="1ms" type="ignore">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <!-- Add when you put cameras/lidars on the vessel:
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    -->
+
+    <gravity>0 0 -9.81</gravity>
+
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>@LAT@</latitude_deg>
+      <longitude_deg>@LON@</longitude_deg>
+      <elevation>@ALT@</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
+
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.7 0.8 0.95 1</background>
+      <sky></sky>
+      <grid>false</grid>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 50 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+      <direction>-0.4 0.2 -0.9</direction>
+    </light>
+
+    <!-- Wave field (physics + visual), generated from fleet.yaml `sea:` -->
+    <include>
+      <uri>model://sea</uri>
+      <pose>0 0 0 0 0 0</pose>
+    </include>
+
+    <!-- Reference buoys every 25 m so motion is visible (visual only) -->
+    <model name="reference_buoys">
+      <static>true</static>
+      <link name="link">
+@BUOYS@
+      </link>
+    </model>
+
+    <!-- ===================== Vehicles ===================== -->
+@VEHICLES@
+
+  </world>
+</sdf>

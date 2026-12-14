@@ -1,0 +1,201 @@
+{
+ "inputs": {
+  "step": "C:\\Users\\Alex\\Downloads\\hull_sea storm.step",
+  "mass_kg": 980.0,
+  "water_density": 1000.0,
+  "stations": 8
+ },
+ "hull_bbox_cad_mm": [
+  -2603.53,
+  -1032.7473893421084,
+  -1051.646368473689,
+  2615.55,
+  1032.7880412883428,
+  454.585
+ ],
+ "design_waterline_cad_z_mm": -692.5214919841933,
+ "draft_m": 0.3591248764894958,
+ "displacement_m3": 0.9800000043428846,
+ "model_origin_cad_mm": [
+  337.032157192761,
+  0.0,
+  -692.5214919841933
+ ],
+ "centre_of_buoyancy_model_m": [
+  -0.0,
+  -0.0,
+  -0.1046
+ ],
+ "sheer_cad_z_mm": 7.47850801580671,
+ "freeboard_m": 0.7,
+ "waterline_length_m": 4.748395318608552,
+ "buoyancy_boxes": [
+  {
+   "pose_m": [
+    2.1731,
+    -0.0,
+    0.3064
+   ],
+   "size_m": [
+    0.5935,
+    0.4125,
+    0.7872
+   ],
+   "submerged_volume_m3": 0.0214,
+   "waterplane_area_m2": 0.2449
+  },
+  {
+   "pose_m": [
+    1.5796,
+    -0.0,
+    0.2741
+   ],
+   "size_m": [
+    0.5935,
+    1.0185,
+    0.8519
+   ],
+   "submerged_volume_m3": 0.0918,
+   "waterplane_area_m2": 0.6045
+  },
+  {
+   "pose_m": [
+    0.986,
+    -0.0,
+    0.2546
+   ],
+   "size_m": [
+    0.5935,
+    1.3538,
+    0.8909
+   ],
+   "submerged_volume_m3": 0.1534,
+   "waterplane_area_m2": 0.8036
+  },
+  {
+   "pose_m": [
+    0.3925,
+    -0.0,
+    0.2493
+   ],
+   "size_m": [
+    0.5935,
+    1.575,
+    0.9015
+   ],
+   "submerged_volume_m3": 0.1883,
+   "waterplane_area_m2": 0.9348
+  },
+  {
+   "pose_m": [
+    -0.2011,
+    -0.0,
+    0.2547
+   ],
+   "size_m": [
+    0.5935,
+    1.7248,
+    0.8906
+   ],
+   "submerged_volume_m3": 0.1951,
+   "waterplane_area_m2": 1.0238
+  },
+  {
+   "pose_m": [
+    -0.7946,
+    -0.0,
+    0.2696
+   ],
+   "size_m": [
+    0.5935,
+    1.8058,
+    0.8608
+   ],
+   "submerged_volume_m3": 0.1723,
+   "waterplane_area_m2": 1.0718
+  },
+  {
+   "pose_m": [
+    -1.3882,
+    -0.0,
+    0.2938
+   ],
+   "size_m": [
+    0.5935,
+    1.8213,
+    0.8124
+   ],
+   "submerged_volume_m3": 0.1215,
+   "waterplane_area_m2": 1.0811
+  },
+  {
+   "pose_m": [
+    -1.9817,
+    -0.0,
+    0.323
+   ],
+   "size_m": [
+    0.5935,
+    1.1329,
+    0.7539
+   ],
+   "submerged_volume_m3": 0.0363,
+   "waterplane_area_m2": 0.6724
+  }
+ ],
+ "boxes_volume_at_wl_m3": 0.9801,
+ "outboard_bbox_cad_mm": [
+  2171.6145529409528,
+  -210.4931926232792,
+  -1231.1688889032139,
+  2883.391619988805,
+  174.32758779156597,
+  243.39465705136604
+ ],
+ "steer_axis_model_m": [
+  -1.9846,
+  0.0181,
+  0.0
+ ],
+ "propeller_model_m": [
+  -2.2829,
+  0.0181,
+  -0.4354
+ ],
+ "outboard_centre_model_m": [
+  -2.1905,
+  0.0181,
+  0.4198
+ ],
+ "cg_total_model_m": [
+  -0.0738,
+  -0.0001,
+  0.42
+ ],
+ "GM_transverse_m": 0.789,
+ "GM_longitudinal_m": 8.638,
+ "static_trim_deg_approx": 0.49,
+ "links": {
+  "base_link": {
+   "mass": 816.0,
+   "com_m": [
+    0.3522,
+    -0.0038,
+    0.4253
+   ]
+  },
+  "outboard": {
+   "mass": 159.0,
+   "com_rel_link_m": [
+    -0.2059,
+    0.0,
+    0.4198
+   ]
+  },
+  "propeller": {
+   "mass": 5.0
+  }
+ },
+ "mesh_hull_facets": 7910,
+ "mesh_outboard_facets": 46179
+}

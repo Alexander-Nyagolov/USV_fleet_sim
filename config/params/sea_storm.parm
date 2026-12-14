@@ -1,0 +1,41 @@
+# ArduPilot Rover parameters for the Sea Storm USV (980 kg, single steerable
+# Yamaha F80; sim thrust 5.5 kN ahead / 2.2 kN astern).
+# Applied on top of the "motorboat" SITL frame defaults. Starting values for
+# the simulated hull - tune in SITL, then reconcile with the real boat's params.
+# After editing, restart SITL once with SITL_WIPE=1.
+
+# --- Frame: boat, steering + throttle ------------------------------------------
+FRAME_CLASS      2       # Boat
+SERVO1_FUNCTION  26      # GroundSteering -> Gazebo channel 0 (outboard angle)
+SERVO3_FUNCTION  70      # Throttle       -> Gazebo channel 2 (propeller thrust)
+SERVO1_MIN       1100
+SERVO1_TRIM      1500
+SERVO1_MAX       1900
+SERVO3_MIN       1100
+SERVO3_TRIM      1500
+SERVO3_MAX       1900
+MOT_THR_MAX      100
+
+# --- Navigation ------------------------------------------------------------------
+CRUISE_SPEED     5.0     # m/s (~10 kn)
+CRUISE_THROTTLE  17      # % : sim drag ~950 N at 5 m/s of 5500 N max thrust
+WP_SPEED         5.0
+WP_RADIUS        5.0
+LOIT_RADIUS      5.0
+TURN_RADIUS      10      # m, minimum turning radius estimate
+
+# --- Steering / speed controllers (starting tune) ----------------------------------
+ATC_STR_RAT_MAX  30      # deg/s
+ATC_STR_RAT_FF   1.5
+ATC_STR_RAT_P    0.5
+ATC_STR_RAT_I    0.5
+ATC_STR_ACC_MAX  60
+ATC_SPEED_P      0.2
+ATC_SPEED_I      0.2
+ATC_ACCEL_MAX    1.0
+ATC_DECEL_MAX    1.0
+
+# --- SITL convenience ------------------------------------------------------------
+FS_GCS_ENABLE    0
+RC_OVERRIDE_TIME 3
+MODE_CH          8

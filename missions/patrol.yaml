@@ -1,0 +1,9 @@
+# Rectangular patrol, looping. Points are world metres from the Gazebo origin:
+# x = East, y = North (same frame as fleet_cli.py goto). Boats spawn near (0..20, 0).
+speed: 5.0      # m/s (~10 kn)
+loop: true
+points:
+  - [0, 80]
+  - [120, 80]
+  - [120, -40]
+  - [0, -40]

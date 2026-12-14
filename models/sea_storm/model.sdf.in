@@ -1,0 +1,250 @@
+<?xml version="1.0"?>
+<!--
+  "Sea Storm" USV - 5.2 m hull, single steerable Yamaha F80 outboard.
+  Built from hull_sea storm.step by tools/cad/step_to_gazebo.py with
+    MASS_KG=980  CG_CAD_MM=410.83,0.13,-272.55  OUTBOARD_KG=159  PROP_KG=5
+  Numbers marked [CAD] come from meshes/hull_report.json (rerun the script and
+  update them when CAD, mass or CG change). [DATA] = supplied measurements,
+  [EST] = engineering estimates to refine with sea-trial data.
+
+  Model frame: origin = centre of buoyancy (x) on the centreline at the design
+  waterline (z = 0) for level trim; x forward, y left, z up. Spawn at z = 0;
+  the boat settles ~0.5 deg bow-up because the CG is 74 mm aft of the CoB.
+
+  Mass properties [DATA]: total 980 kg, CG (model frame) -0.074, 0.000, +0.420 m
+  (CAD 410.83, 0.13, -272.55 mm). Transverse GM 0.79 m, longitudinal GM 8.6 m.
+
+  Placeholders filled by tools/generate_fleet.py (@-delimited):
+    NAME, FDM_PORT, ASSETS
+
+  ArduPilot mapping (Rover, FRAME_CLASS=2 boat, -f motorboat):
+    SERVO1 = GroundSteering (26) -> control channel 0 -> outboard angle +-35 deg
+    SERVO3 = Throttle (70)       -> control channel 2 -> propeller thrust
+-->
+<sdf version="1.9">
+  <model name="@NAME@">
+
+    <!-- ===================== Hull ===================== -->
+    <link name="base_link">
+      <!-- 980 kg total [DATA] - 159 kg outboard - 5 kg prop = 816 kg.
+           CoM chosen so hull + outboard + prop reproduce the measured total CG [CAD]. -->
+      <inertial>
+        <pose>0.3522 -0.0038 0.4253 0 0 0</pose>
+        <mass>816</mass>
+        <!-- radii of gyration 0.70 / 1.20 / 1.25 m [EST] -->
+        <inertia>
+          <ixx>400</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>1175</iyy><iyz>0</iyz>
+          <izz>1275</izz>
+        </inertia>
+      </inertial>
+
+      <visual name="hull_visual">
+        <geometry><mesh><uri>model://@ASSETS@/meshes/hull.stl</uri></mesh></geometry>
+        <material>
+          <ambient>0.85 0.85 0.85 1</ambient>
+          <diffuse>0.92 0.92 0.92 1</diffuse>
+          <specular>0.4 0.4 0.4 1</specular>
+        </material>
+      </visual>
+
+      <!-- Buoyancy / contact volumes [CAD]: one box per station, sized so that
+           at the 0.359 m design draft each box has the same submerged volume
+           and waterplane area as that slice of the real hull (sum 0.980 m^3);
+           box tops at the sheer (0.70 m freeboard) for reserve buoyancy. -->
+      <collision name="buoy_st0">
+        <pose>2.1731 0 0.3064 0 0 0</pose>
+        <geometry><box><size>0.5935 0.4125 0.7872</size></box></geometry>
+      </collision>
+      <collision name="buoy_st1">
+        <pose>1.5796 0 0.2741 0 0 0</pose>
+        <geometry><box><size>0.5935 1.0185 0.8519</size></box></geometry>
+      </collision>
+      <collision name="buoy_st2">
+        <pose>0.9860 0 0.2546 0 0 0</pose>
+        <geometry><box><size>0.5935 1.3538 0.8909</size></box></geometry>
+      </collision>
+      <collision name="buoy_st3">
+        <pose>0.3925 0 0.2493 0 0 0</pose>
+        <geometry><box><size>0.5935 1.5750 0.9015</size></box></geometry>
+      </collision>
+      <collision name="buoy_st4">
+        <pose>-0.2011 0 0.2547 0 0 0</pose>
+        <geometry><box><size>0.5935 1.7248 0.8906</size></box></geometry>
+      </collision>
+      <collision name="buoy_st5">
+        <pose>-0.7946 0 0.2696 0 0 0</pose>
+        <geometry><box><size>0.5935 1.8058 0.8608</size></box></geometry>
+      </collision>
+      <collision name="buoy_st6">
+        <pose>-1.3882 0 0.2938 0 0 0</pose>
+        <geometry><box><size>0.5935 1.8213 0.8124</size></box></geometry>
+      </collision>
+      <collision name="buoy_st7">
+        <pose>-1.9817 0 0.3230 0 0 0</pose>
+        <geometry><box><size>0.5935 1.1329 0.7539</size></box></geometry>
+      </collision>
+
+      <sensor name="imu_sensor" type="imu">
+        <!-- ArduPilotPlugin expects the IMU in a Z-down frame (as in the ardupilot_gazebo models) -->
+        <pose degrees="true">0 0 0 180 0 0</pose>
+        <always_on>1</always_on>
+        <update_rate>1000</update_rate>
+      </sensor>
+    </link>
+
+    <!-- ===================== Outboard: Yamaha F80 (steers about its swivel axis) ===================== -->
+    <link name="outboard">
+      <pose>-1.9846 0.0181 0 0 0 0</pose>  <!-- swivel axis [CAD] -->
+      <inertial>
+        <!-- 164 kg engine [DATA] = 159 kg here + 5 kg propeller link.
+             CG at 65 % of the engine height (powerhead-heavy) [EST]. -->
+        <pose>-0.2059 0 0.4198 0 0 0</pose>
+        <mass>159</mass>
+        <inertia>
+          <ixx>30.7</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>35.1</iyy><iyz>0</iyz>
+          <izz>8.6</izz>
+        </inertia>
+      </inertial>
+      <!-- mesh (F70A geometry from the CAD) is expressed in this link's frame -->
+      <visual name="outboard_visual">
+        <geometry><mesh><uri>model://@ASSETS@/meshes/outboard.stl</uri></mesh></geometry>
+        <material>
+          <ambient>0.12 0.12 0.14 1</ambient>
+          <diffuse>0.18 0.18 0.2 1</diffuse>
+          <specular>0.5 0.5 0.5 1</specular>
+        </material>
+      </visual>
+    </link>
+    <joint name="outboard_steer_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>outboard</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <!-- +-35 deg [EST]; positive (CCW from above) swings the leg to starboard = turn right -->
+        <limit><lower>-0.611</lower><upper>0.611</upper><effort>1e6</effort><velocity>1.0</velocity></limit>
+        <dynamics><damping>50</damping></dynamics>
+      </axis>
+    </joint>
+
+    <link name="propeller">
+      <pose>-2.2829 0.0181 -0.4354 0 0 0</pose>  <!-- [CAD] -->
+      <inertial>
+        <mass>5</mass>
+        <inertia>
+          <ixx>0.08</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.04</iyy><iyz>0</iyz>
+          <izz>0.04</izz>
+        </inertia>
+      </inertial>
+    </link>
+    <joint name="propeller_joint" type="revolute">
+      <parent>outboard</parent>
+      <child>propeller</child>
+      <axis>
+        <xyz>1 0 0</xyz>
+        <limit><lower>-1e12</lower><upper>1e12</upper></limit>
+      </axis>
+    </joint>
+
+    <!-- Steering actuator: angle command (rad) on .../outboard_steer_joint/cmd_pos.
+         Velocity-command mode = rate-limited servo, 0.7 rad/s [EST]. -->
+    <plugin filename="gz-sim-joint-position-controller-system"
+            name="gz::sim::systems::JointPositionController">
+      <joint_name>outboard_steer_joint</joint_name>
+      <topic>/model/@NAME@/joint/outboard_steer_joint/cmd_pos</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>4</p_gain>
+      <i_gain>0</i_gain>
+      <d_gain>0</d_gain>
+      <cmd_max>0.7</cmd_max>
+      <cmd_min>-0.7</cmd_min>
+    </plugin>
+
+    <!-- Propeller thrust (N) on .../propeller_joint/cmd_thrust, along the steered
+         propeller axis. F80: 58.8 kW at the shaft, 6000 rpm / 2.15 = 2790 rpm
+         prop [DATA]; ~0.35 m prop, momentum theory with figure of merit 0.5
+         -> ~5.5 kN bollard thrust ahead, ~40 % astern [EST].
+         Thrust is constant per command (not power-limited at speed). -->
+    <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
+      <joint_name>propeller_joint</joint_name>
+      <thrust_coefficient>0.0043</thrust_coefficient>
+      <fluid_density>1000</fluid_density>
+      <propeller_diameter>0.35</propeller_diameter>
+      <max_thrust_cmd>5500</max_thrust_cmd>
+      <min_thrust_cmd>-2200</min_thrust_cmd>
+    </plugin>
+
+    <!-- ===================== Hydrodynamic damping [EST] =====================
+         Displacement-mode approximation (Gazebo does not model planing lift).
+         surge: drag = 100 u + 18 u^2 -> ~950 N at 5 m/s cruise, 5.5 kN at
+                ~15 m/s (~29 kn top speed, typical for 80 hp on ~1 t)
+         heave/roll/pitch: ~0.2-0.25 of critical damping for the buoyancy
+                stiffness (GM_T 0.79 m, GM_L 8.6 m)
+         yaw: ~18 deg/s at cruise / ~53 deg/s at full thrust, full helm -->
+    <plugin filename="gz-sim-hydrodynamics-system" name="gz::sim::systems::Hydrodynamics">
+      <link_name>base_link</link_name>
+      <water_density>1000</water_density>
+      <xU>-100</xU>
+      <xUabsU>-18</xUabsU>
+      <yV>-500</yV>
+      <yVabsV>-800</yVabsV>
+      <!-- Sway -> roll coupling [EST, tuned in sim]. Gazebo applies this wrench
+           at the link ORIGIN (waterline), 0.42 m below the CG, so the sway force
+           heels the boat outward in turns like a pure displacement hull. Without
+           these terms, full helm at 12.7 m/s gives a 30 deg outward transient
+           and a full helm reversal capsizes the boat. Cancelling the moment fully
+           (kV = -0.42*yV = 210, kVabsV = 336) lets the propeller's side thrust,
+           0.86 m below the CG, capsize it inward instead. The Thruster gives a
+           constant 5.5 kN, more than 58.8 kW can deliver at speed. Half
+           cancellation (lever 0.21 m) at 12.7 m/s, full helm: 8.5 deg peak,
+           ~2 deg steady inward bank (planing-like). Full helm reversal: 16 deg
+           peak. Set both to 0 for pure displacement behaviour. -->
+      <kV>105</kV>
+      <kVabsV>168</kVabsV>
+      <zW>-4000</zW>
+      <zWabsW>-1000</zWabsW>
+      <kP>-800</kP>
+      <kPabsP>-300</kPabsP>
+      <mQ>-6000</mQ>
+      <mQabsQ>-1000</mQabsQ>
+      <nR>-2000</nR>
+      <nRabsR>-6000</nRabsR>
+    </plugin>
+
+    <!-- ===================== ArduPilot SITL bridge ===================== -->
+    <plugin name="ArduPilotPlugin" filename="ArduPilotPlugin">
+      <fdm_addr>127.0.0.1</fdm_addr>
+      <fdm_port_in>@FDM_PORT@</fdm_port_in>
+      <connectionTimeoutMaxCount>5</connectionTimeoutMaxCount>
+      <lock_step>1</lock_step>
+      <have_32_channels>0</have_32_channels>
+      <modelXYZToAirplaneXForwardZDown degrees="true">0 0 0 180 0 0</modelXYZToAirplaneXForwardZDown>
+      <gazeboXYZToNED degrees="true">0 0 0 180 0 90</gazeboXYZToNED>
+      <imuName>base_link::imu_sensor</imuName>
+
+      <!-- SERVO1 GroundSteering: PWM 1100..1900 -> -0.611..+0.611 rad -->
+      <control channel="0">
+        <jointName>outboard_steer_joint</jointName>
+        <servo_min>1100</servo_min>
+        <servo_max>1900</servo_max>
+        <type>COMMAND</type>
+        <cmd_topic>/model/@NAME@/joint/outboard_steer_joint/cmd_pos</cmd_topic>
+        <offset>-0.5</offset>
+        <multiplier>1.222</multiplier>
+      </control>
+      <!-- SERVO3 Throttle: PWM 1100..1900 -> -5500..+5500 N (astern capped at 2200 N) -->
+      <control channel="2">
+        <jointName>propeller_joint</jointName>
+        <servo_min>1100</servo_min>
+        <servo_max>1900</servo_max>
+        <type>COMMAND</type>
+        <cmd_topic>/model/@NAME@/joint/propeller_joint/cmd_thrust</cmd_topic>
+        <offset>-0.5</offset>
+        <multiplier>11000</multiplier>
+      </control>
+    </plugin>
+
+  </model>
+</sdf>
