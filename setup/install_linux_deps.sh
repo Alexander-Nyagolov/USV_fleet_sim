@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
-# One-time install of the simulation toolchain on native Ubuntu 24.04 (Noble)
-# that already has ROS 2 Jazzy:
+# One-time install of the simulation toolchain on native Ubuntu 24.04 (Noble),
+# e.g. a fresh desktop install or a VM:
+#   * ROS 2 Jazzy (ros-base), installed from packages.ros.org if missing
 #   * Gazebo Harmonic (gz-sim 8): REUSED from ROS 2 Jazzy's gz_*_vendor packages
 #     (no separate gz-harmonic install, which would duplicate it)
 #   * ArduPilot (Rover firmware, SITL build) + MAVProxy in ~/venv-ardupilot
@@ -24,6 +25,31 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 
+. /etc/os-release
+if [ "${VERSION_CODENAME:-}" != "noble" ]; then
+  echo "This installer targets Ubuntu 24.04 (noble); found ${PRETTY_NAME:-unknown}."
+  echo "For WSL2 / Ubuntu 22.04 use setup/install_wsl_deps.sh."
+  exit 1
+fi
+
+# --- ROS 2 Jazzy (brings Gazebo Harmonic via its gz_*_vendor packages) -------
+if [ ! -f "$ROS_SETUP" ]; then
+  log "Installing ROS 2 Jazzy (sudo)"
+  sudo apt-get update
+  sudo apt-get install -y curl software-properties-common
+  sudo add-apt-repository -y universe
+  if ! dpkg -s ros2-apt-source >/dev/null 2>&1; then
+    ROS_APT_SOURCE_VERSION="$(curl -fsSL https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest \
+      | grep -F '"tag_name"' | awk -F'"' '{print $4}')"
+    [ -n "$ROS_APT_SOURCE_VERSION" ] || { echo "Could not look up the ros-apt-source release"; exit 1; }
+    tmpdeb="$(mktemp --suffix=.deb)"
+    curl -fL -o "$tmpdeb" "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}.noble_all.deb"
+    sudo dpkg -i "$tmpdeb"
+    rm -f "$tmpdeb"
+  fi
+  sudo apt-get update
+  sudo apt-get install -y ros-jazzy-ros-base
+fi
 [ -f "$ROS_SETUP" ] || { echo "ROS 2 Jazzy not found at $ROS_SETUP"; exit 1; }
 
 log "Base packages (sudo)"

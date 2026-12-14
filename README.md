@@ -53,16 +53,18 @@ Windows 10 host                         WSL2 Ubuntu 22.04
 | `tools/cad/make_collision_mesh.py` | Decimates the CAD hull into the watertight collision mesh gz-waves needs |
 | `setup/install_wsl_deps.sh` | One-time install of Gazebo Harmonic, ArduPilot and ardupilot_gazebo (WSL2 / 22.04) |
 
-## 1a. One-time setup (native Ubuntu 24.04 + ROS 2 Jazzy)
+## 1a. One-time setup (native Ubuntu 24.04, or an Ubuntu 24.04 VM)
 
-Gazebo Harmonic comes from ROS 2 Jazzy's `gz_*_vendor` packages, so nothing
-extra is installed for Gazebo. `scripts/env.sh` sources `/opt/ros/jazzy` and
+Start from a plain Ubuntu 24.04. The installer adds ROS 2 Jazzy (`ros-base`,
+from packages.ros.org) if it is missing; Gazebo Harmonic comes from Jazzy's
+`gz_*_vendor` packages, so nothing extra is installed for Gazebo. `scripts/env.sh` sources `/opt/ros/jazzy` and
 `~/venv-ardupilot` by itself (override with `ROS_SETUP=...`).
 
 ```bash
+sudo apt update && sudo apt install -y git
 git clone https://github.com/Alexander-Nyagolov/USV_fleet_sim.git ~/USV_fleet_sim
 cd ~/USV_fleet_sim                   # or wherever this folder lives
-bash setup/install_linux_deps.sh     # needs sudo; 20-40 min
+bash setup/install_linux_deps.sh     # needs sudo; ROS 2 + ArduPilot, 30-60 min
 bash setup/install_waves.sh          # optional: gz-waves + custom plugins, for SEA=waves
 cd ~/usv_sim && bash scripts/launch_fleet.sh
 ```
@@ -74,7 +76,7 @@ so the GUI is slow. If the real-time factor drops, run without the window:
 `HEADLESS=1 bash scripts/launch_fleet.sh`. The autopilots only need the
 Gazebo server.
 
-The installer builds ArduPilot in `~/ardupilot`, the plugin in
+The installer installs ROS 2 Jazzy if needed, builds ArduPilot in `~/ardupilot`, the plugin in
 `~/ardupilot_gazebo`, and links `~/usv_sim` to this folder (no spaces).
 QGroundControl on the same machine receives UDP 14550 directly.
 
