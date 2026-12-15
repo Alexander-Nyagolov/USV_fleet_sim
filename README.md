@@ -12,10 +12,12 @@ You can control the boats in two ways, and mix them across the fleet:
 * **Autopilot:** HOLD, LOITER, GUIDED goto, formations, AUTO missions and RTL,
   from `control/fleet_cli.py`, QGroundControl or Mission Planner.
 
-> The default vessel is **`models/sea_storm`**: a 5.2 m hull with a single
-> steerable outboard, built from `hull_sea storm.step`
-> (see [Sea Storm model](#sea-storm-model)). `models/usv_template` is a small
-> generic twin-thruster catamaran, kept as a second example.
+> The default vessel is **`models/hydra_460`**: a 4.6 m HDPE hull,
+> 550 kg, with a single steerable outboard, built from `Hydra 460.obj`
+> (see [Hydra 460 model](#hydra-460-model)). `models/sea_storm` (5.2 m,
+> 980 kg, from a STEP file) is the previous vessel; switch back with
+> `model_template: sea_storm` in `config/fleet.yaml`. `models/usv_template` is
+> a small generic twin-thruster catamaran, kept as a third example.
 
 ```
 Windows 10 host                         WSL2 Ubuntu 22.04
@@ -50,6 +52,9 @@ Windows 10 host                         WSL2 Ubuntu 22.04
 | `plugins/` | This project's Gazebo plugins (power-limited thruster, hull manoeuvring); build with `bash plugins/build.sh` |
 | `models/sea_storm/model.waves.sdf.in` | Sea Storm variant for waves: hull-mesh hydrodynamics (used when `SEA=waves`) |
 | `missions/` | Example waypoint paths for `fleet_cli.py mission` |
+| `HANDOFF.md` | Current state, verified results, estimates, known traps and open work |
+| `models/hydra_460/` | Default vessel: Hydra 460 meshes (glTF, CAD colours), collision hull, flat and waves templates |
+| `tools/cad/obj_to_gazebo.py` | CAD OBJ export (+ .mtl) to model meshes and hydrostatics report |
 | `tools/cad/make_collision_mesh.py` | Decimates the CAD hull into the watertight collision mesh gz-waves needs |
 | `setup/install_wsl_deps.sh` | One-time install of Gazebo Harmonic, ArduPilot and ardupilot_gazebo (WSL2 / 22.04) |
 
@@ -133,6 +138,86 @@ The first start of each instance takes longer while it loads default
 parameters. If you change `usv.parm`, restart once with `SITL_WIPE=1` so the
 stored parameters are replaced.
 
+### Recording video
+
+The Gazebo window has a **video recorder** button in the top toolbar (camera
+icon, next to the screenshot button). Click it and pick a format (mp4) to
+start; click again and choose Stop, and a dialog asks where to save. It
+records the 3D view as you see it, so frame the shot first, or right-click a
+boat and choose **Follow** to track it.
+
+Settings are in `config/gui.config` under `<record_video>`:
+- **Sim time:** the video plays at simulated speed even when the real-time
+  factor is below 1.
+- **Lockstep off:** recording never slows the fleet down.
+- **Bitrate:** 4 Mbit/s.
+
+The launcher loads this layout instead of your personal
+`~/.gz/sim/8/gui.config`. To use your own, set `GZ_GUI_CONFIG=/path/to/gui.config`.
+
+There is no recording with `HEADLESS=1`: the recorder is part of the window.
+
+### Rendered camera videos (top view, first and third person)
+
+Each launch adds render cameras, set in `config/fleet.yaml` under `cameras:`:
+
+| Camera | View |
+|---|---|
+| `top` | overhead, straight down, North up (default 220 m above (0, 30), 254 m wide) |
+| `<boat>/fpv` | first person from the bow console |
+| `<boat>/chase` | third person, 14 m behind and 6 m above, fixed to the hull |
+
+They are rendered by the Gazebo server, so they work without the window
+(`HEADLESS=1`) and record each camera to its own mp4 in `recordings/`:
+
+```bash
+python3 control/fleet_cli.py record start top            # overhead
+python3 control/fleet_cli.py record start usv_0/chase    # usv_0/fpv for first person
+python3 control/fleet_cli.py record start usv_1          # both views of usv_1
+python3 control/fleet_cli.py record start all            # every camera
+python3 control/fleet_cli.py record stop                 # stop and save everything
+```
+
+To watch a camera live in the Gazebo window, add an **Image Display** from
+the top-right menu and pick its topic, e.g. `/model/usv_0/camera/chase/image`.
+
+Defaults: 1280×720, 30 fps, 4 Mbit/s. Edit poses and fields of view in
+`fleet.yaml`; `CAMERAS=0` leaves the cameras out.
+
+**Recording slows the simulation down.** Gazebo holds physics until each
+camera frame is drawn. The video uses sim time, so it always plays back at
+true speed, and ArduPilot stays in lock-step, so missions behave the same, but
+they take longer in wall-clock time. Idle cameras cost nothing.
+
+In waves mode the cost is mostly rebuilding the drawn sea surface on the CPU
+at each scene update, not the cameras themselves. Its grid is `sea.cell_count`
+in `fleet.yaml`, and the physics uses the same grid. It has to: gz-waves draws
+a different random sea for each cell count, so a coarser drawn grid shows
+waves the boats aren't riding, and they look like they float in air and then
+sink into crests. Measured on a laptop (RTX 3050 Ti), one 720p chase camera,
+wind 7.5 m/s:
+
+| Wave grid (physics + drawn) | Recording speed |
+|---|---|
+| 256 (1 m cells) | 0.02× real time |
+| **128 (default, 2 m cells)** | ~0.06× |
+
+128 resolves everything longer than 4 m, and the swell at wind 7.5 is about
+45 m long. The fine ripples come from the surface texture. Flat water records
+at about 0.3× even on integrated graphics. To speed recording up: record
+fewer cameras at once, or lower `fps` or the resolution.
+
+**Laptops with NVIDIA and Intel graphics:** `scripts/env.sh` sends Gazebo to
+the NVIDIA GPU automatically when its driver is loaded (`nvidia-smi` works).
+`GZ_GPU=integrated` keeps the Intel GPU. If `nvidia-smi` fails after a kernel
+update, the NVIDIA module for the new kernel is missing:
+`sudo apt install linux-modules-nvidia-580-open-generic-hwe-24.04`, then reboot.
+
+In waves mode the rendered sea surface is one 256 m tile centred on the
+origin (the physics waves extend everywhere). Boats more than about 128 m
+from the origin appear to float over empty sky, so keep filmed runs near the
+centre; `mission ... --offset 200` puts usv_1 and usv_2 outside it.
+
 ### Ports and IDs (vehicle *i*, 0-based)
 
 | | |
@@ -205,6 +290,57 @@ Positions in the scripts are Gazebo world ENU metres from the origin
 (x = East, y = North), the same frame as `pose` in `fleet.yaml`. The Gazebo
 world origin and the SITL home location both come from `world.origin`, so
 Gazebo and ArduPilot positions match.
+
+## Hydra 460 model
+
+| | |
+|---|---|
+| Size (from CAD) | 4.52 m hull (4.67 m with outboard) × 1.85 m beam, keel to the top of the console fittings 1.96 m |
+| Hull material | HDPE (rotomoulded polyethylene) |
+| Mass | **550 kg** total [EST]: HDPE hull, deck and fittings ~320 kg, outboard 164 kg, fuel and electronics ~65 kg. In the model: hull link 386 kg + outboard 159 kg + prop 5 kg. Change `--mass` and re-run the converter when the real figure is known |
+| CG | Over the centre of buoyancy (level trim), 0.30 m above the waterline [EST: no measured CG yet] |
+| Hydrostatics | Draft 0.230 m, waterline length 3.97 m, freeboard 0.87 m, GM_T 1.98 m, GM_L 9.5 m |
+| Propulsion | Same as the Sea Storm: 58.8 kW (80 hp) power-limited thruster, 5.5 kN bollard ahead, ±35° steering. The outboard shape and colours are the Hydra CAD's own. In waves the propeller ventilates: thrust fades to zero as the hub rises to the wave surface |
+| Roll damping | `HullManoeuvring` `kP` −600 N·m·s/rad, `kPabsP` −300 [EST, ~20 % of critical]. gz-waves supplies almost none |
+| Speed (sim, waves mode) | Calm: 20.1 m/s (39 kn), ~1.7° bow-up. Wind 7.5 m/s: 15.9 m/s |
+| Turning (sim, waves mode) | Full helm: ~49°/s at 8 m/s. Calm: 8° peak roll. Wind 7.5 m/s, full-speed reversal: 14° peak roll, no capsize |
+| Autopilot | `config/params/sea_storm.parm` (+ `.waves.parm`), unchanged; AUTO patrol at 5 m/s in wind 7.5: 13° max tilt |
+
+It was built from the Fusion OBJ export with `tools/cad/obj_to_gazebo.py`:
+
+```bash
+~/venv-meshtools/bin/python tools/cad/obj_to_gazebo.py ~/Downloads/"Hydra 460.obj" models/hydra_460/meshes \
+    --mass 550 --hull-groups Hull,Top_2 \
+    --outboard-groups Body1,Body9,Body10,Body11,Body12,Body13,Body14,Body15,Body16,Body17,Body18 \
+    --steer-x -2.80 --prop-xz=-3.00,-0.76
+~/venv-meshtools/bin/python tools/cad/make_collision_mesh.py \
+    models/hydra_460/meshes/hull_envelope.stl models/hydra_460/meshes/hull_collision.stl
+```
+
+What it does:
+- **Hydrostatics:** the CAD hull body is U-shaped (open cockpit), so it
+  slices it every 5 mm, fills the cockpit and finds the 550 kg waterline on
+  that outer envelope.
+- **Meshes:** `hull.glb` (hull, deck, console, seat, fittings) and
+  `outboard.glb` (outboard with its cowling, in the steering link's frame)
+  keep every CAD triangle (no decimation), the CAD's own vertex normals
+  (smooth curves, crisp edges) and the `.mtl` colours. Each triangle is wound
+  to agree with its CAD normal, so back-face culling can't open holes in
+  open shells such as the cowling. HDPE parts (`--hdpe-materials`) get a
+  waxy plastic finish, glass is translucent, and nothing is metallic
+  (metal renders near-black in Gazebo).
+- **Collision hull:** the filled envelope as a watertight mesh, which
+  `make_collision_mesh.py` decimates to 348 triangles with the exact
+  displacement and centre of buoyancy.
+- **Report:** `hull_report.json` holds the flat-water buoyancy boxes, swivel
+  axis, propeller hub and link masses copied into the templates.
+
+The swivel axis and propeller hub positions are estimates from the outboard
+geometry; the CAD has no separate propeller. Install the mesh tools once:
+`python3 -m venv ~/venv-meshtools && ~/venv-meshtools/bin/pip install trimesh fast-simplification shapely manifold3d scipy networkx rtree scikit-image`.
+
+To refine: a measured CG (height matters most for roll), the real outboard
+and its power, and sea-trial data (top speed, turning circle, roll decay).
 
 ## Sea Storm model
 
@@ -293,13 +429,17 @@ How the waves variant of Sea Storm (`model.waves.sdf.in`) differs:
   with P = 58.8 kW and η = 0.5 [EST]. Astern thrust is 2.2 kN. The result is
   full bollard pull at low speed and about 2 kN at 14 m/s. gz-sim's own
   Thruster could not be used: in propeller-speed mode (gz-sim 8.10) it
-  produced runaway forces (165 kN, then NaN).
+  produced runaway forces (165 kN, then NaN). Optional
+  `<ventilation_depth>` (the Hydra uses 0.05 m) fades thrust to zero as the
+  propeller hub reaches the gz-waves surface, so a prop out of the water on a
+  crest stops pushing.
 * **Outboard leg lift**: gz-sim's `LiftDrag` on the outboard link treats the
   gearcase and skeg as a 0.10 m² vertical foil [EST]. At cruise this is
   most of the steering force, because cruise thrust is small. Full helm at
   13 m/s gives a 40°/s turn, bleeding speed to about 7.5 m/s.
 * **Manoeuvring**: `nous_usv::HullManoeuvring` supplies the sway and yaw
-  damping, plus the `kV` roll coupling, from the flat model. Panel drag alone
+  damping, plus the `kV` roll coupling, from the flat model, and optional
+  roll damping (`kP`, `kPabsP`; used by the Hydra). Panel drag alone
   gives almost no lateral grip: the boat spun out at 146°/s and capsized on a
   helm reversal.
 * gz-sim's stock `Hydrodynamics` plugin is **not** loaded here. gz-waves

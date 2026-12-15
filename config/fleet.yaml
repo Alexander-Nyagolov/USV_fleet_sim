@@ -28,10 +28,11 @@ world:
 #                   or motorboat-skid (two thrusters)
 #   params          ArduPilot .parm files (project-relative), applied on top of
 #                   the frame defaults
-model_template: sea_storm          # 5.2 m hull, single steerable outboard
+model_template: hydra_460          # 4.6 m HDPE hull, 550 kg, single steerable outboard
 sitl_frame: motorboat
 params:
-  - config/params/sea_storm.parm
+  - config/params/sea_storm.parm   # same 80 hp outboard and steering mapping as the Sea Storm
+# Previous vessel (5.2 m, 980 kg): model_template: sea_storm
 # Small generic twin-thruster catamaran:
 #   model_template: usv_template / sitl_frame: motorboat-skid / params: [config/params/usv.parm]
 
@@ -48,6 +49,30 @@ sea:
   wind_speed: 5.0       # m/s
   wind_angle_deg: 135   # direction the waves travel, deg CCW from East
   steepness: 2.0        # fft crest sharpness
+  cell_count: 128       # wave grid for physics and drawing (2 m cells, waves >= 4 m long);
+                        # 256 is finer, but render-camera recording gets ~4x slower
+
+# Render cameras for video. They only render while recording (or while shown
+# in the GUI's Image Display), so they cost nothing when idle.
+#   python3 control/fleet_cli.py record start top usv_0/chase
+#   python3 control/fleet_cli.py record stop
+# Every camera: <width> x <height> at <fps>, H.264 mp4 at <bitrate> bit/s.
+# CAMERAS=0 bash scripts/launch_fleet.sh leaves them all out.
+cameras:
+  enabled: true
+  width: 1280
+  height: 720
+  fps: 30
+  bitrate: 4000000
+  # Overhead view, straight down, North up. pose: [x_east, y_north, height] m.
+  # Ground width covered = 2 * height * tan(hfov/2): 220 m up, 60 deg -> 254 m
+  # wide (x -127..127), 143 m tall (y -41..101). In waves mode the rendered sea
+  # is one 256 m tile centred on the origin, so keep the view inside +-128 m.
+  top:   {pose: [0, 30, 220], hfov_deg: 60}
+  # Per boat, relative to the hull: [x fwd, y left, z up, roll, pitch, yaw] (m, deg);
+  # positive pitch looks down. Defaults suit the Hydra 460 (console amidships).
+  fpv:   {pose: [0.6, 0, 1.6, 0, 12, 0], hfov_deg: 90}    # first person, just forward of the console
+  chase: {pose: [-14, 0, 6, 0, 20, 0], hfov_deg: 70}     # third person, behind and above
 
 gcs:
   port: 14550

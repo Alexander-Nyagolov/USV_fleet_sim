@@ -77,3 +77,17 @@ def set_pose(world: str, name: str, x: float, y: float, z: float, yaw: float) ->
     ])
     if "true" not in out:
         raise RuntimeError(f"set_pose {name} was refused: {out.strip()}")
+
+
+def record_video(service: str, start: bool, path: str = "") -> bool:
+    """Start/stop a CameraVideoRecorder (gz-sim) on `service`. Returns its reply."""
+    if start:
+        req = f'start: true, format: "mp4", save_filename: "{path}"'
+    else:
+        req = "stop: true"
+    out = _run([
+        "gz", "service", "-s", service,
+        "--reqtype", "gz.msgs.VideoRecord", "--reptype", "gz.msgs.Boolean",
+        "--timeout", "3000", "--req", req,
+    ])
+    return "data: true" in out

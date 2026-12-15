@@ -5,6 +5,7 @@
   which replaces the @-delimited placeholders:
     WORLD_NAME, LAT, LON, ALT   origin (= SITL home; the generator keeps them in sync)
     BUOYS                       reference buoy visuals
+    SENSORS_SYSTEM, CAMERAS     render sensors system + overhead camera (fleet.yaml cameras)
     VEHICLES                    one include per vehicle
   World frame is ENU: +x = East, +y = North. Mean water level at z = 0.
   Buoyancy and wave forces come from each vessel's gz-waves Hydrodynamics
@@ -24,11 +25,8 @@
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
     <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
-    <!-- Add when you put cameras/lidars on the vessel:
-    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
-      <render_engine>ogre2</render_engine>
-    </plugin>
-    -->
+    <!-- Rendering sensors (cameras): filled in when fleet.yaml cameras are enabled -->
+    @SENSORS_SYSTEM@
 
     <gravity>0 0 -9.81</gravity>
 
@@ -69,6 +67,9 @@
 @BUOYS@
       </link>
     </model>
+
+    <!-- Overhead render camera (fleet.yaml cameras.top) -->
+    @CAMERAS@
 
     <!-- ===================== Vehicles ===================== -->
 @VEHICLES@

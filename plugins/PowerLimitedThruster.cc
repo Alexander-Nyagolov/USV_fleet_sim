@@ -14,6 +14,13 @@
  * that long. Leave it off with ArduPilot: the ArduPilotPlugin publishes only
  * when a servo packet arrives, which can be seconds apart after start-up.
  *
+ * Optional <ventilation_depth> (m, default 0 = off): thrust is scaled by the
+ * propeller's immersion d (depth of the link origin below the water surface),
+ *   k = clamp(d / ventilation_depth, 0, 1)
+ * so a propeller lifted out on a wave crest ventilates and stops pushing,
+ * instead of driving a light hull bow-up into a backflip. The surface is the
+ * gz-waves wavefield when present (entity "wavefield"), else the plane z = 0.
+ *
  * Why not gz-sim's Thruster: in angular-velocity mode (gz-sim 8.10) it
  * converts commands to thrust with a stale thrust coefficient that starts
  * at 1, which produces runaway forces (see README).
@@ -33,7 +40,14 @@
 #include <gz/sim/Util.hh>
 #include <gz/sim/components/LinearVelocity.hh>
 #include <gz/sim/components/Pose.hh>
+#include <gz/sim/components/Name.hh>
 #include <gz/transport/Node.hh>
+
+#ifdef NOUS_HAVE_GZ_WAVES
+#include <Eigen/Core>
+#include <gz/waves/Wavefield.hh>
+#include <gz/waves/components/Wavefield.hh>
+#endif
 
 namespace nous_usv
 {
@@ -65,6 +79,7 @@ public:
     this->wake = _sdf->Get<double>("wake_fraction", 0.05).first;
     this->vMin = _sdf->Get<double>("min_speed", 0.5).first;
     this->timeout = _sdf->Get<double>("timeout", 0.0).first;
+    this->ventDepth = _sdf->Get<double>("ventilation_depth", 0.0).first;
 
     const auto topic = _sdf->Get<std::string>(
       "topic", "/model/" + model.Name(_ecm) + "/thrust_cmd").first;
@@ -72,7 +87,9 @@ public:
     gzmsg << "PowerLimitedThruster on [" << linkName << "], cmd [" << topic
           << "]: P " << this->powerW << " W, eta " << this->eta
           << ", bollard " << this->bollardAhead << " / -" << this->bollardAstern
-          << " N\n";
+          << " N" << (this->ventDepth > 0 ? ", ventilates above " +
+             std::to_string(this->ventDepth) + " m immersion" : std::string())
+          << "\n";
     this->ready = true;
   }
 
@@ -111,10 +128,35 @@ public:
     {
       thrust = u * this->bollardAstern;
     }
+    if (this->ventDepth > 0.0 && thrust != 0.0)
+      thrust *= std::clamp(this->Immersion(_ecm, pose->Pos()) / this->ventDepth, 0.0, 1.0);
     this->link.AddWorldWrench(_ecm, axis * thrust, gz::math::Vector3d::Zero);
   }
 
 private:
+  /// Depth of `_p` below the water surface (negative when above it).
+  double Immersion(gz::sim::EntityComponentManager &_ecm, const gz::math::Vector3d &_p)
+  {
+#ifdef NOUS_HAVE_GZ_WAVES
+    if (this->wavefield.expired())
+    {
+      const auto e = _ecm.EntityByComponents(gz::sim::components::Name("wavefield"));
+      if (e != gz::sim::kNullEntity)
+        if (auto c = _ecm.Component<gz::waves::components::Wavefield>(e))
+          this->wavefield = c->Data();
+    }
+    if (auto wf = this->wavefield.lock())
+    {
+      double depth = 0.0;
+      if (wf->Height(Eigen::Vector3d(_p.X(), _p.Y(), _p.Z()), depth))
+        return depth;
+    }
+#else
+    (void)_ecm;
+#endif
+    return -_p.Z();
+  }
+
   void OnCmd(const gz::msgs::Double &_msg)
   {
     std::lock_guard<std::mutex> lock(this->mtx);
@@ -130,7 +172,10 @@ private:
   bool newCmd = false;
   double cmdTime = -1e9;
   bool ready = false;
-  double powerW, eta, bollardAhead, bollardAstern, wake, vMin, timeout;
+  double powerW, eta, bollardAhead, bollardAstern, wake, vMin, timeout, ventDepth;
+#ifdef NOUS_HAVE_GZ_WAVES
+  gz::waves::WavefieldConstWeakPtr wavefield;
+#endif
 };
 }  // namespace nous_usv
 

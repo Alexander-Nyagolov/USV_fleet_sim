@@ -7,3 +7,5 @@ logs/
 eeprom.bin
 mav.parm
 plugins/build/
+recordings/
+ign_recording.*

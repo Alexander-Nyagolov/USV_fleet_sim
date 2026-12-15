@@ -100,7 +100,8 @@ SEA_DEFAULTS = {
     "wind_angle_deg": 135,   # direction the wind/waves travel, deg CCW from East
     "steepness": 2.0,        # fft horizontal choppiness (0 = rounded crests)
     "tile_size": 256,        # m, repeated wave tile
-    "cell_count": 256,       # FFT grid (power of 2); resolution = tile/cells
+    "cell_count": 128,       # FFT grid (power of 2), physics AND drawn surface; 2 m cells,
+                             # waves >= 4 m. 256 = finer but render cameras record ~4x slower
 }
 
 
@@ -131,6 +132,9 @@ def write_sea_model(sea: dict, out_dir: Path) -> None:
         f"          <wind_angle_deg>{sea['wind_angle_deg']}</wind_angle_deg>\n"
         f"          <steepness>{sea['steepness']}</steepness>\n        </wave>"
     )
+    # Physics and the drawn surface MUST share one grid: gz-waves draws a new
+    # random sea for each cell count, so different counts give the boats
+    # waves you can't see (they float in air, then bury in drawn crests).
     text, n = re.subn(r"<wave>.*?</wave>", lambda _m: wave, text, flags=re.S)
     if n != 2:
         raise ValueError(f"expected 2 <wave> blocks (model + visual) in {src / 'model.sdf'}, found {n}")
@@ -138,6 +142,102 @@ def write_sea_model(sea: dict, out_dir: Path) -> None:
     (out_dir / "model.sdf").write_text(text, encoding="utf-8", newline="\n")
     shutil.copy(src / "model.config", out_dir / "model.config")
     (out_dir / "materials").symlink_to(src / "materials", target_is_directory=True)
+
+
+# --- Render cameras ------------------------------------------------------------
+# Server-side camera sensors with gz-sim's CameraVideoRecorder: they render
+# only while something subscribes (a recording, or an Image Display in the
+# GUI), so idle cameras cost nothing. Started/stopped with
+#   python3 control/fleet_cli.py record start|stop <camera>
+# Poses: [x, y, z, roll, pitch, yaw], metres / degrees. Top camera in world
+# ENU looking straight down with North up; boat cameras relative to base_link
+# (x forward, z up; positive pitch tilts the view down).
+CAMERA_DEFAULTS = {
+    "enabled": True,
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "bitrate": 4000000,
+    "top": {"pose": [0.0, 30.0, 220.0], "hfov_deg": 60.0},
+    "fpv": {"pose": [0.6, 0.0, 1.6, 0.0, 12.0, 0.0], "hfov_deg": 90.0},
+    "chase": {"pose": [-14.0, 0.0, 6.0, 0.0, 20.0, 0.0], "hfov_deg": 70.0},
+}
+SENSORS_SYSTEM = (
+    '<plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">\n'
+    "      <render_engine>ogre2</render_engine>\n"
+    "    </plugin>"
+)
+
+
+def camera_config(cfg: dict) -> dict:
+    cam = {**CAMERA_DEFAULTS}
+    for key, val in (cfg.get("cameras") or {}).items():
+        cam[key] = {**CAMERA_DEFAULTS[key], **val} if isinstance(CAMERA_DEFAULTS.get(key), dict) else val
+    env = os.environ.get("CAMERAS")
+    if env is not None:
+        cam["enabled"] = env.strip().lower() not in ("0", "false", "no", "off", "")
+    return cam
+
+
+def camera_sensor_xml(name: str, cam: dict, view: dict, topic: str, service: str,
+                      pose_rad: list[float], indent: str) -> str:
+    x, y, z, r, p, yw = pose_rad
+    lines = [
+        f'<sensor name="{name}" type="camera">',
+        f"  <pose>{x} {y} {z} {r:.6f} {p:.6f} {yw:.6f}</pose>",
+        f"  <topic>{topic}</topic>",
+        f"  <update_rate>{cam['fps']}</update_rate>",
+        "  <always_on>true</always_on>",
+        "  <camera>",
+        f"    <horizontal_fov>{math.radians(view['hfov_deg']):.6f}</horizontal_fov>",
+        f"    <image><width>{cam['width']}</width><height>{cam['height']}</height><format>R8G8B8</format></image>",
+        "    <clip><near>0.1</near><far>3000</far></clip>",
+        "  </camera>",
+        '  <plugin filename="gz-sim-camera-video-recorder-system" name="gz::sim::systems::CameraVideoRecorder">',
+        f"    <service>{service}</service>",
+        "    <use_sim_time>true</use_sim_time>",
+        f"    <fps>{cam['fps']}</fps>",
+        f"    <bitrate>{cam['bitrate']}</bitrate>",
+        "  </plugin>",
+        "</sensor>",
+    ]
+    return "\n".join(indent + ln for ln in lines)
+
+
+def boat_cameras_xml(name: str, cam: dict) -> str:
+    out = []
+    for view in ("fpv", "chase"):
+        x, y, z, r, p, yw = (list(cam[view]["pose"]) + [0] * 6)[:6]
+        out.append(camera_sensor_xml(
+            f"camera_{view}", cam, cam[view],
+            f"/model/{name}/camera/{view}/image", f"/model/{name}/camera/{view}/record_video",
+            [x, y, z, math.radians(r), math.radians(p), math.radians(yw)], "      "))
+    return "\n".join(out)
+
+
+def add_boat_cameras(sdf_text: str, xml: str) -> str:
+    """Insert sensors into the vessel's base_link (before its closing tag)."""
+    m = re.search(r'<link name="base_link">', sdf_text)
+    if not m:
+        raise ValueError("vessel model has no base_link to mount cameras on")
+    end = sdf_text.index("</link>", m.end())
+    return sdf_text[:end] + "  <!-- render cameras (generate_fleet.py) -->\n" + xml + "\n    " + sdf_text[end:]
+
+
+def top_camera_xml(cam: dict) -> str:
+    x, y, z = cam["top"]["pose"][:3]
+    # optical axis (+x) pointing down, image up (+z) towards North
+    sensor = camera_sensor_xml("camera", cam, cam["top"], "/camera/top/image", "/camera/top/record_video",
+                               [0, 0, 0, 0.0, math.pi / 2, math.pi / 2], "        ")
+    return (
+        '<model name="top_camera">\n'
+        "      <static>true</static>\n"
+        f"      <pose>{x} {y} {z} 0 0 0</pose>\n"
+        '      <link name="link">\n'
+        f"{sensor}\n"
+        "      </link>\n"
+        "    </model>"
+    )
 
 
 def load_config(path: Path, count: int | None, spacing: float) -> dict:
@@ -187,6 +287,7 @@ def main() -> int:
     default_frame = cfg.get("sitl_frame", "motorboat-skid")
     sea = sea_config(cfg)
     waves = sea["mode"] == "waves"
+    cam = camera_config(cfg)
 
     if GEN.exists():
         shutil.rmtree(GEN / "models", ignore_errors=True)
@@ -211,6 +312,8 @@ def main() -> int:
         out_dir.mkdir(parents=True)
         sdf_text = render(model_in.read_text(encoding="utf-8"), subs)
         sdf_text = split_buoyancy_boxes(sdf_text)
+        if cam["enabled"]:
+            sdf_text = add_boat_cameras(sdf_text, boat_cameras_xml(name, cam))
         ET.fromstring(sdf_text.encode("utf-8"))  # well-formedness check
         (out_dir / "model.sdf").write_text(sdf_text, encoding="utf-8", newline="\n")
         cfg_in = tdir / "model.config.in"
@@ -261,6 +364,8 @@ def main() -> int:
         "ALT": origin.get("alt", 0.0),
         "VEHICLES": "\n".join(includes),
         "BUOYS": buoys_xml(),
+        "SENSORS_SYSTEM": SENSORS_SYSTEM if cam["enabled"] else "",
+        "CAMERAS": top_camera_xml(cam) if cam["enabled"] else "",
     }
     if waves:
         write_sea_model(sea, GEN / "models" / "sea")
@@ -278,6 +383,7 @@ def main() -> int:
         "world_file": str(world_file),
         "origin": {"lat": origin["lat"], "lon": origin["lon"], "alt": origin.get("alt", 0.0)},
         "sea": sea,
+        "cameras": cam["enabled"],
         "home": home,
         "gcs_port": cfg.get("gcs", {}).get("port", 14550),
         "vehicles": fleet,

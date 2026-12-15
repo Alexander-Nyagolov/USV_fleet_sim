@@ -35,6 +35,8 @@ else
 fi
 
 q() { printf '%q' "$1"; }
+# GUI layout with the video recorder button; GZ_GUI_CONFIG=... to use your own
+GUI_CONFIG="${GZ_GUI_CONFIG:-$PROJECT_DIR/config/gui.config}"
 ENV_CMD="source $(q "$PROJECT_DIR/scripts/env.sh")"
 
 tmux new-session -d -s "$SESSION" -n gz-server \
@@ -43,7 +45,7 @@ tmux set-option -t "$SESSION" remain-on-exit on >/dev/null
 
 if [ "${HEADLESS:-0}" != "1" ]; then
   tmux new-window -t "$SESSION:" -n gz-gui \
-    "$ENV_CMD; sleep 2; gz sim ${GZ_ARGS[*]} -g ${GZ_GUI_ARGS[*]}"
+    "$ENV_CMD; sleep 2; gz sim ${GZ_ARGS[*]} -g ${GZ_GUI_ARGS[*]} --gui-config $(q "$GUI_CONFIG")"
 fi
 
 # Let the server load models (and their ArduPilotPlugins) before SITL starts

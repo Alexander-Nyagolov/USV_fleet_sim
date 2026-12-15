@@ -1,0 +1,269 @@
+<?xml version="1.0"?>
+<!--
+  "Hydra 460" USV - 4.6 m HDPE hull, single steerable outboard (same
+  80 hp / 58.8 kW propulsion model as the Sea Storm). WAVE VARIANT (sea.mode: waves): buoyancy and wave forces from gz-waves on the hull envelope (meshes/hull_collision.stl, 348 tris).
+  Everything else (mass, CG, outboard, ArduPilot mapping) must stay identical
+  between model.sdf.in and model.waves.sdf.in.
+  Built from "Hydra 460.obj" (+ .mtl) by tools/cad/obj_to_gazebo.py with
+    mass 550 kg, hull groups Hull + Top_2, outboard groups Body1, Body9..Body18,
+    swivel axis at CAD x -2.80 m, propeller hub at CAD x -3.00 m, z -0.76 m
+  then tools/cad/make_collision_mesh.py on its hull envelope.
+  [CAD] = from meshes/hull_report.json, [DATA] = supplied, [EST] = estimate.
+
+  Model frame: origin = centre of buoyancy (x) on the centreline at the design
+  waterline (z = 0); x forward, y left, z up. Spawn at z = 0.
+  Design: 550 kg [EST: HDPE hull + fittings ~320 kg, outboard 164 kg, fuel and
+  electronics ~65 kg], draft 0.2295 m, freeboard 0.8706 m,
+  waterline length 3.9705 m [CAD]. Total CG over the CoB,
+  0.3 m above the waterline [EST] -> level trim,
+  GM transverse 1.984 m, longitudinal 9.457 m.
+
+  Placeholders filled by tools/generate_fleet.py (@-delimited):
+    NAME, FDM_PORT, ASSETS
+
+  ArduPilot mapping (Rover, FRAME_CLASS=2 boat, -f motorboat):
+    SERVO1 = GroundSteering (26) -> control channel 0 -> outboard angle +-35 deg
+    SERVO3 = Throttle (70)       -> control channel 2 -> propeller thrust
+-->
+<sdf version="1.9">
+  <model name="@NAME@">
+
+    <!-- ===================== Hull ===================== -->
+    <link name="base_link">
+      <!-- 550 kg total [EST] - 159 kg outboard - 5 kg prop = 386 kg.
+           CoM chosen so hull + outboard + prop put the total CG over the CoB [CAD/EST]. -->
+      <inertial>
+        <pose>0.6394 -0.0121 0.2358 0 0 0</pose>
+        <mass>386</mass>
+        <!-- radii of gyration 0.62 / 1.06 / 1.10 m [EST] -->
+        <inertia>
+          <ixx>148</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>434</iyy><iyz>0</iyz>
+          <izz>467</izz>
+        </inertia>
+      </inertial>
+
+      <!-- HDPE hull, deck, console, seat and fittings: every CAD triangle with
+           the CAD normals and .mtl colours (glTF) [CAD] -->
+      <visual name="hull_visual">
+        <geometry><mesh><uri>model://@ASSETS@/meshes/hull.glb</uri></mesh></geometry>
+      </visual>
+
+      <!-- Hull shape for gz-waves hydrostatics/hydrodynamics [CAD]: closed
+           outer envelope (cockpit filled), decimated to 348 triangles; its
+           displacement at the design waterline is the 0.550 m^3 of 550 kg. -->
+      <collision name="hull_collision">
+        <geometry><mesh><uri>model://@ASSETS@/meshes/hull_collision.stl</uri></mesh></geometry>
+      </collision>
+
+      <sensor name="imu_sensor" type="imu">
+        <!-- ArduPilotPlugin expects the IMU in a Z-down frame (as in the ardupilot_gazebo models) -->
+        <pose degrees="true">0 0 0 180 0 0</pose>
+        <always_on>1</always_on>
+        <update_rate>1000</update_rate>
+      </sensor>
+    </link>
+
+    <!-- ===================== Outboard (steers about its swivel axis) ===================== -->
+    <link name="outboard">
+      <pose>-1.4167 0.0285 0 0 0 0</pose>  <!-- swivel axis [CAD/EST] -->
+      <inertial>
+        <!-- 164 kg engine (80 hp class, as the Sea Storm) = 159 kg here + 5 kg propeller link.
+             CG at 65 % of the engine height (powerhead-heavy) [EST]. -->
+        <pose>-0.0846 0.0 0.4699 0 0 0</pose>
+        <mass>159</mass>
+        <inertia>
+          <ixx>30.7</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>35.1</iyy><iyz>0</iyz>
+          <izz>8.6</izz>
+        </inertia>
+      </inertial>
+      <!-- outboard incl. cowling, in this link's frame, CAD colours -->
+      <visual name="outboard_visual">
+        <geometry><mesh><uri>model://@ASSETS@/meshes/outboard.glb</uri></mesh></geometry>
+      </visual>
+    </link>
+    <joint name="outboard_steer_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>outboard</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <!-- +-35 deg [EST]; positive (CCW from above) swings the leg to starboard = turn right -->
+        <limit><lower>-0.611</lower><upper>0.611</upper><effort>1e6</effort><velocity>1.0</velocity></limit>
+        <dynamics><damping>50</damping></dynamics>
+      </axis>
+    </joint>
+
+    <link name="propeller">
+      <pose>-1.6167 0.0285 -0.1439 0 0 0</pose>  <!-- hub [CAD/EST]; no separate propeller body in the CAD -->
+      <inertial>
+        <mass>5</mass>
+        <inertia>
+          <ixx>0.08</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.04</iyy><iyz>0</iyz>
+          <izz>0.04</izz>
+        </inertia>
+      </inertial>
+    </link>
+    <joint name="propeller_joint" type="revolute">
+      <parent>outboard</parent>
+      <child>propeller</child>
+      <axis>
+        <xyz>1 0 0</xyz>
+        <limit><lower>-1e12</lower><upper>1e12</upper></limit>
+      </axis>
+    </joint>
+
+    <!-- Steering actuator: angle command (rad) on .../outboard_steer_joint/cmd_pos.
+         Velocity-command mode = rate-limited servo, 0.7 rad/s [EST]. -->
+    <plugin filename="gz-sim-joint-position-controller-system"
+            name="gz::sim::systems::JointPositionController">
+      <joint_name>outboard_steer_joint</joint_name>
+      <topic>/model/@NAME@/joint/outboard_steer_joint/cmd_pos</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>4</p_gain>
+      <i_gain>0</i_gain>
+      <d_gain>0</d_gain>
+      <cmd_max>0.7</cmd_max>
+      <cmd_min>-0.7</cmd_min>
+    </plugin>
+
+    <!-- Power-limited propeller thrust (plugins/PowerLimitedThruster.cc),
+         along the propeller axis, steering with the outboard:
+           ahead  T = u * min(5.5 kN, eta * P / Va)    astern T = u * 2.2 kN
+         P = 58.8 kW (F80 [DATA]), eta = 0.5 propulsive efficiency [EST],
+         bollard 5.5 kN ahead / 2.2 kN astern [EST]. So ~5.5 kN up to 5.3 m/s,
+         2.9 kN at 10 m/s, 2.1 kN at 14 m/s. u = throttle -1..1 from ArduPilot. -->
+    <plugin filename="PowerLimitedThruster" name="nous_usv::PowerLimitedThruster">
+      <link_name>propeller</link_name>
+      <topic>/model/@NAME@/thrust_cmd</topic>
+      <max_power>58800</max_power>
+      <propulsive_efficiency>0.5</propulsive_efficiency>
+      <bollard_thrust_ahead>5500</bollard_thrust_ahead>
+      <bollard_thrust_astern>2200</bollard_thrust_astern>
+      <wake_fraction>0.05</wake_fraction>
+      <!-- Propeller ventilation [EST]: thrust fades to zero over the last
+           5 cm as the hub rises to the wave surface, so a prop lifted out on
+           a crest stops pushing (no more bow-up backflips off a wave). With a
+           wider band the planing hull lifts the hub into it in calm water too
+           and loses ~35 % of its top speed. -->
+      <ventilation_depth>0.05</ventilation_depth>
+    </plugin>
+
+    <!-- ===================== gz-waves: buoyancy + wave forces on the hull mesh =====================
+         Integrates water pressure over every submerged triangle of the
+         collision mesh on the moving wave surface (Kerner-style, as in
+         asv_wave_sim): buoyancy, ITTC skin friction, and Kerner pressure drag
+         per panel (which also gives planing lift on the bottom). -->
+    <plugin filename="gz-waves1-hydrodynamics-system" name="gz::sim::systems::Hydrodynamics">
+      <enable>@NAME@::base_link</enable>
+      <hydrodynamics>
+        <damping_on>1</damping_on>
+        <viscous_drag_on>1</viscous_drag_on>
+        <pressure_drag_on>1</pressure_drag_on>
+        <cDampL1>1.0E-6</cDampL1>
+        <cDampL2>1.0E-6</cDampL2>
+        <cDampR1>1.0E-6</cDampR1>
+        <cDampR2>1.0E-6</cDampR2>
+        <!-- Calibrated in sim [EST] against typical 1 t planing-hull resistance
+             (incl. outboard leg): 650 N -> 4.5 m/s, 1.3 kN -> 8 m/s,
+             2.2 kN -> 12.6 m/s, planing trim 3-5 deg bow-up. Calm-water roll
+             decay: period 1.4 s, damping ratio ~0.08. -->
+        <cPDrag1>150</cPDrag1>
+        <cPDrag2>5</cPDrag2>
+        <fPDrag>0.1</fPDrag>
+        <cSDrag1>150</cSDrag1>
+        <cSDrag2>5</cSDrag2>
+        <fSDrag>0.1</fSDrag>
+        <vRDrag>1.0</vRDrag>
+      </hydrodynamics>
+    </plugin>
+
+    <!-- Lateral grip and yaw damping (plugins/HullManoeuvring.cc). gz-waves'
+         panel drag gives almost no sway/yaw resistance, so without this the
+         boat spins out at full helm (146 deg/s) and capsizes on a reversal.
+         Coefficients as the flat model [EST]; kV/kVabsV: half cancellation of
+         the sway moment, see model.sdf.in. -->
+    <plugin filename="HullManoeuvring" name="nous_usv::HullManoeuvring">
+      <link_name>base_link</link_name>
+      <yV>-360</yV>
+      <yVabsV>-580</yVabsV>
+      <yUV>0</yUV>
+      <nR>-1100</nR>
+      <nRabsR>-3300</nRabsR>
+      <nUR>0</nUR>
+      <kV>54</kV>
+      <kVabsV>87</kVabsV>
+      <!-- Roll damping [EST]: ~20 % of critical for roll stiffness
+           rho g V GM = 10.7 kN m/rad and ~200 kg m^2 roll inertia (incl.
+           added mass), plus a quadratic term for chine/keel vortex damping.
+           gz-waves' panels give almost none; without it this light hull
+           rolled past 40 deg in a 1.2 m sea and capsized in a full-helm turn. -->
+      <kP>-600</kP>
+      <kPabsP>-300</kPabsP>
+    </plugin>
+
+    <!-- Outboard lower unit (gearcase + skeg) as a vertical foil: it steers
+         the boat like a rudder, with lift ~ speed^2 x angle, on top of the
+         sideways component of thrust. Without it the boat only manages
+         ~5 deg/s at 5 m/s cruise (cruise thrust is small). Fixed to the
+         outboard link, so it turns with the steering. Velocity at cp includes
+         yaw rate, so a stern sliding out in a turn reduces the angle of attack.
+         Area 0.08 m^2 (gearcase 0.32 m deep), lift slope 2.5/rad (low aspect ratio), stall 20 deg [EST].
+         Note: LiftDrag doesn't know about the waterline; it also acts while
+         the stern is briefly out of the water on a wave crest. -->
+    <plugin filename="gz-sim-lift-drag-system" name="gz::sim::systems::LiftDrag">
+      <link_name>outboard</link_name>
+      <air_density>1000</air_density>
+      <area>0.08</area>
+      <a0>0</a0>
+      <cla>2.5</cla>
+      <cda>0.5</cda>
+      <alpha_stall>0.35</alpha_stall>
+      <cla_stall>-1.5</cla_stall>
+      <cda_stall>1.0</cda_stall>
+      <cp>-0.10 0 -0.16</cp>
+      <forward>1 0 0</forward>
+      <upward>0 1 0</upward>
+    </plugin>
+
+    <!-- No gz-sim-hydrodynamics-system here: it registers the same class name
+         (gz::sim::systems::Hydrodynamics) as gz-waves, so Gazebo instantiates
+         gz-waves twice and the hull gets DOUBLE buoyancy (floats 9 cm high).
+         All damping/drag comes from the gz-waves plugin above. -->
+
+    <!-- ===================== ArduPilot SITL bridge ===================== -->
+    <plugin name="ArduPilotPlugin" filename="ArduPilotPlugin">
+      <fdm_addr>127.0.0.1</fdm_addr>
+      <fdm_port_in>@FDM_PORT@</fdm_port_in>
+      <connectionTimeoutMaxCount>5</connectionTimeoutMaxCount>
+      <lock_step>1</lock_step>
+      <have_32_channels>0</have_32_channels>
+      <modelXYZToAirplaneXForwardZDown degrees="true">0 0 0 180 0 0</modelXYZToAirplaneXForwardZDown>
+      <gazeboXYZToNED degrees="true">0 0 0 180 0 90</gazeboXYZToNED>
+      <imuName>base_link::imu_sensor</imuName>
+
+      <!-- SERVO1 GroundSteering: PWM 1100..1900 -> -0.611..+0.611 rad -->
+      <control channel="0">
+        <jointName>outboard_steer_joint</jointName>
+        <servo_min>1100</servo_min>
+        <servo_max>1900</servo_max>
+        <type>COMMAND</type>
+        <cmd_topic>/model/@NAME@/joint/outboard_steer_joint/cmd_pos</cmd_topic>
+        <offset>-0.5</offset>
+        <multiplier>1.222</multiplier>
+      </control>
+      <!-- SERVO3 Throttle: PWM 1100..1900 -> u = -1..+1 (PowerLimitedThruster) -->
+      <control channel="2">
+        <jointName>propeller_joint</jointName>
+        <servo_min>1100</servo_min>
+        <servo_max>1900</servo_max>
+        <type>COMMAND</type>
+        <cmd_topic>/model/@NAME@/thrust_cmd</cmd_topic>
+        <offset>-0.5</offset>
+        <multiplier>2</multiplier>
+      </control>
+    </plugin>
+
+  </model>
+</sdf>

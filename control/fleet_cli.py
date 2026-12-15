@@ -27,12 +27,20 @@ metres per boat so they don't collide.
   python3 control/fleet_cli.py mission all --file missions/survey.yaml --offset 15 --start
   python3 control/fleet_cli.py mode HOLD usv_1           # stop; "mode AUTO usv_1" resumes
 QGroundControl / Mission Planner (UDP 14550) also work for planning and show the path.
+
+Video (render cameras from fleet.yaml `cameras:`, saved as mp4 in recordings/):
+  python3 control/fleet_cli.py record start top            # overhead view
+  python3 control/fleet_cli.py record start usv_0/chase    # third person; usv_0/fpv = first person
+  python3 control/fleet_cli.py record start usv_1          # both views of usv_1
+  python3 control/fleet_cli.py record start all            # every camera
+  python3 control/fleet_cli.py record stop                 # stop everything being recorded
 """
 from __future__ import annotations
 
 import argparse
 import math
 import sys
+import json
 import time
 from pathlib import Path
 
@@ -52,6 +60,90 @@ def right_boat(world: str, name: str, spawn: dict | None = None) -> None:
         x, y, yaw = p.x, p.y, p.bow_yaw
     gz_world.set_pose(world, name, x, y, UPRIGHT_Z, yaw)
     print(f"  {name}: upright at ({x:.1f}, {y:.1f}), heading {(90 - math.degrees(yaw)) % 360:.0f} deg")
+
+
+RECORD_DIR = Path(__file__).resolve().parent.parent / "recordings"
+RECORD_STATE = RECORD_DIR / ".active.json"
+BOAT_VIEWS = ("fpv", "chase")
+
+
+def camera_services(doc: dict, specs: list[str]) -> dict[str, str]:
+    """Camera names (top, usv_0/fpv, ...) -> CameraVideoRecorder service."""
+    names = [v["name"] for v in doc["vehicles"]]
+    cams: list[str] = []
+    for spec in specs:
+        if spec == "all":
+            cams += ["top"] + [f"{n}/{view}" for n in names for view in BOAT_VIEWS]
+        elif spec == "top":
+            cams.append("top")
+        elif spec in names:
+            cams += [f"{spec}/{view}" for view in BOAT_VIEWS]
+        elif "/" in spec and spec.split("/", 1)[0] in names and spec.split("/", 1)[1] in BOAT_VIEWS:
+            cams.append(spec)
+        else:
+            raise SystemExit(f"unknown camera '{spec}': use top, all, <boat>, <boat>/fpv or <boat>/chase "
+                             f"(boats: {', '.join(names)})")
+    out = {}
+    for c in dict.fromkeys(cams):
+        if c == "top":
+            out[c] = "/camera/top/record_video"
+        else:
+            boat, view = c.split("/")
+            out[c] = f"/model/{boat}/camera/{view}/record_video"
+    return out
+
+
+def record(action: str, specs: list[str], out_dir: Path) -> int:
+    doc = load_fleet()
+    if not doc.get("cameras", False):
+        print("Cameras are off in this launch (fleet.yaml cameras.enabled / CAMERAS=0). Relaunch with them on.")
+        return 1
+    active = json.loads(RECORD_STATE.read_text()) if RECORD_STATE.exists() else {}
+    if action == "start":
+        out_dir.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        for cam, srv in camera_services(doc, specs or ["top"]).items():
+            if cam in active:
+                print(f"  {cam}: already recording -> {active[cam]}")
+                continue
+            path = str((out_dir / f"{cam.replace('/', '_')}_{stamp}.mp4").resolve())
+            try:
+                ok = gz_world.record_video(srv, True, path)
+            except Exception as exc:  # gz CLI missing, service timeout, ...
+                ok, path = False, f"{exc}"
+            if ok:
+                active[cam] = path
+                print(f"  {cam}: recording -> {path}")
+            else:
+                print(f"  {cam}: could not start ({path or 'refused'}). Is the fleet running with cameras?")
+    else:
+        if specs:
+            cams = camera_services(doc, specs)
+        else:  # everything we started; with no record of any, stop every camera anyway
+            every = camera_services(doc, ["all"])
+            cams = {c: srv for c, srv in every.items() if c in active} or every
+        stopped = []
+        for cam, srv in cams.items():
+            try:
+                gz_world.record_video(srv, False)
+            except Exception as exc:
+                print(f"  {cam}: stop failed ({exc})")
+                continue
+            if cam in active:
+                stopped.append((cam, active.pop(cam)))
+        for cam, path in stopped:  # the encoder finalizes the file just after the reply
+            for _ in range(40):
+                if Path(path).exists() and Path(path).stat().st_size > 0:
+                    break
+                time.sleep(0.25)
+            p = Path(path)
+            print(f"  {cam}: saved {path} ({p.stat().st_size / 1e6:.1f} MB)" if p.exists()
+                  else f"  {cam}: stopped, but {path} was not written (see the gz-server tmux window)")
+        if not stopped:
+            print("  nothing was recording")
+    RECORD_DIR.mkdir(parents=True, exist_ok=True)
+    RECORD_STATE.write_text(json.dumps(active, indent=1))
+    return 0
 
 
 def autoright(tilt_limit: float, delay: float, disarm: bool) -> int:
@@ -203,6 +295,13 @@ def main() -> int:
     p = sub.add_parser("reset", help="right capsized boats (disarms them first)")
     p.add_argument("vehicles", nargs="+")
     p.add_argument("--spawn", action="store_true", help="move to the spawn pose instead of righting in place")
+    p = sub.add_parser("record", help="record mp4 video from the render cameras (Gazebo server side)")
+    p.add_argument("action", choices=["start", "stop"])
+    p.add_argument("cameras", nargs="*",
+                   help="top, all, <boat> (fpv+chase), <boat>/fpv, <boat>/chase; "
+                        "start defaults to top, stop to everything recording")
+    p.add_argument("--dir", default=str(Path(__file__).resolve().parent.parent / "recordings"),
+                   help="output folder (default recordings/)")
     p = sub.add_parser("autoright", help="watchdog: right any boat that stays capsized")
     p.add_argument("--tilt", type=float, default=70.0, help="tilt (deg) that counts as capsized")
     p.add_argument("--delay", type=float, default=3.0, help="seconds beyond --tilt before righting")
@@ -211,6 +310,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.cmd == "autoright":
         return autoright(args.tilt, args.delay, not args.no_disarm)
+    if args.cmd == "record":
+        return record(args.action, args.cameras, Path(args.dir))
 
     fleet = Fleet("api_port")
     print("Connecting...")

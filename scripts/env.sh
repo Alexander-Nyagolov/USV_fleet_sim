@@ -43,6 +43,18 @@ if [ -d "$GZ_WS/install/lib" ]; then
   export GZ_SIM_RESOURCE_PATH="$GZ_SIM_RESOURCE_PATH:$GZ_WS/src/asv_wave_sim/gz-waves-models/models:$GZ_WS/src/asv_wave_sim/gz-waves-models/world_models"
 fi
 
+# Hybrid-graphics laptops (NVIDIA PRIME "on-demand"): programs draw on the
+# integrated GPU unless asked. Send Gazebo (GUI and render cameras) to the
+# NVIDIA GPU when its driver is loaded. GZ_GPU=integrated keeps the default.
+if [ "${GZ_GPU:-auto}" != "integrated" ] && [ -e /proc/driver/nvidia/version ] \
+   && grep -qs '^nvidia ' /proc/modules && ! grep -qi microsoft /proc/version 2>/dev/null; then
+  export __NV_PRIME_RENDER_OFFLOAD=1
+  export __GLX_VENDOR_LIBRARY_NAME=nvidia
+  export __VK_LAYER_NV_optimus=NVIDIA_only
+  [ -f /usr/share/glvnd/egl_vendor.d/10_nvidia.json ] && \
+    export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+fi
+
 # ArduPilot tools (sim_vehicle.py)
 case ":$PATH:" in
   *":$ARDUPILOT_DIR/Tools/autotest:"*) ;;
